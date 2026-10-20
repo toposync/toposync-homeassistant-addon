@@ -41,15 +41,33 @@ Adicione `https://github.com/toposync/toposync-homeassistant-addon` aos reposit�
 | --- | --- |
 | **Endereço da instância remota** (`server_url`) | Obrigatório. Exemplo: `https://toposync.example.com:8443`. Use somente a origem, sem usuário, senha, caminho, parâmetros ou fragmento. O Toposync precisa estar servido em `/`. |
 | **Credencial de acesso à instância remota** (`proxy_token`) | Obrigatório. A mesma credencial de `TOPOSYNC_AUTH_INGRESS_PROXY_TOKEN`, com 32–256 letras, números, sublinhados ou hífens. Não use o token do Home Assistant. |
+| **Certificado de confiança local** (`trusted_certificate`) | Opcional. Nome do arquivo PEM público, como `local-ca.pem`, na pasta dedicada deste complemento. Vazio usa somente autoridades do sistema. |
 | **Permitir HTTP por túnel privado criptografado** (`allow_http`) | Deixe desativado para exigir HTTPS válido. Ative somente quando um túnel privado existente proteger toda a conexão. Uma rede local comum não criptografa a credencial. |
 
 Os dois campos obrigatórios começam vazios porque dependem da sua instalação. O endereço precisa ser acessível **a partir do complemento**. `localhost` aponta para o próprio contêiner, mesmo que as máquinas virtuais estejam no mesmo servidor físico.
 
-O certificado HTTPS deve ser confiável pelas autoridades do sistema e corresponder ao nome do servidor. Esta versão não permite desativar essa verificação nem cadastrar uma autoridade própria.
+O HTTPS verifica cadeia, validade e nome do servidor. As autoridades do sistema continuam confiáveis quando um certificado local é configurado. Não há opção para desativar essa verificação.
 
 Salve, inicie o complemento e selecione **Abrir interface web**. Ative **Mostrar na barra lateral** se desejar. A entrada será **Toposync Remote**. Os nomes da loja e da barra lateral permanecem em inglês; os campos acompanham o idioma do Home Assistant, e os erros de conexão acompanham o idioma principal do navegador. Há traduções em inglês e português brasileiro.
 
 Não é necessário publicar portas. O acesso é restrito a administradores do Home Assistant; eles recebem o papel proprietário (`owner`) no Toposync por padrão. Não há mapeamento individual de permissões nesta versão. O acesso direto ao Toposync continua usando as contas locais.
+
+### Certificados locais sem imagem personalizada
+
+A conexão do navegador com o Home Assistant e a conexão do complemento com o Toposync são conexões TLS distintas. A confiança do navegador não é transferida ao complemento. O nome HTTPS remoto deve resolver dentro do contêiner e corresponder ao nome alternativo do certificado; não é necessário um domínio público.
+
+1. Obtenha, por um canal confiável, o certificado público da autoridade local ou o certificado público autoassinado do servidor. Confira sua impressão digital por um canal independente. Nunca copie uma chave privada nem confie automaticamente no certificado recebido por uma conexão não verificada.
+2. Use uma ferramenta de arquivos existente que exponha as pastas de configuração dos aplicativos. Coloque `local-ca.pem` na pasta deste complemento em `/app_configs/<identificador-instalado>/` (instalações anteriores expõem `/addon_configs/<identificador-instalado>/`). Use o identificador mostrado pelo Home Assistant, incluindo o prefixo do repositório. Essa pasta é montada somente para leitura em `/config` dentro do proxy; não é a pasta principal do Home Assistant.
+3. Configure **Certificado de confiança local** como `local-ca.pem`, salve e reinicie. Somente nomes de arquivo são aceitos, sem caminhos absolutos, subdiretórios ou links simbólicos. O arquivo deve conter apenas certificados PEM públicos, com até 1 MiB. Vários certificados são permitidos para uma transição deliberada de confiança.
+4. Abra o painel. Preserve a credencial dedicada, a origem permitida e a identidade do Home Assistant: confiar no certificado não concede acesso à aplicação.
+
+A montagem dedicada exige suporte do Supervisor à configuração pública de complementos, introduzido em novembro de 2023. O manifesto usa `addon_config`, também aceito pelo Supervisor atual como nome anterior de `app_config`. Não monta as pastas de outros aplicativos nem a configuração do Home Assistant. Consulte a [configuração oficial](https://contributors.home-assistant.io/apps/reference/configuration/#folders) e a [introdução da pasta dedicada](https://developers.home-assistant.io/blog/2023/11/06/public-addon-config/).
+
+A cada inicialização, o complemento valida o arquivo e prepara `/run/nginx/trusted-certificates.pem` com as autoridades do sistema e os certificados públicos configurados. A configuração fica fora da imagem e sobrevive à sua atualização, sem recompilação personalizada. O Nginx mantém a [verificação TLS do servidor](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_trusted_certificate).
+
+Na renovação pela mesma autoridade, atualize normalmente o certificado e a cadeia completa do servidor. Ao trocar de autoridade ou renovar um certificado autoassinado, atualize também o PEM por canal confiável e reinicie o complemento. Durante uma transição planejada, o PEM pode conter as duas autoridades públicas; remova a antiga depois da troca e reinicie novamente. Certificados expirados e nomes incorretos continuam rejeitados.
+
+Um arquivo inválido impede a inicialização e produz erro `trusted_certificate`. Corrija ou restaure o arquivo e reinicie. Esvaziar a opção restaura somente as autoridades do sistema; isso funciona apenas se elas já confiarem no servidor. Preserve o acesso local direto ao Toposync para recuperação, sem desativar TLS. Inclua a pasta dedicada no backup do complemento e confira o arquivo após restaurar.
 
 ## 3. Arquivos, vídeo e operação
 

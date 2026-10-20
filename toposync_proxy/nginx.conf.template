@@ -49,7 +49,7 @@ http {
         proxy_ssl_name __TLS_NAME__;
         proxy_ssl_verify on;
         proxy_ssl_verify_depth 5;
-        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_trusted_certificate /run/nginx/trusted-certificates.pem;
         error_page 401 403 = @authentication_error;
         error_page 500 502 503 504 = @connection_error;
 

@@ -7,11 +7,90 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
+import stat
 import sys
+import tempfile
 from urllib.parse import urlsplit
 
 
 TOKEN_PATTERN = r"[A-Za-z0-9_-]{32,256}"
+CERTIFICATE_DIRECTORY = Path("/config")
+SYSTEM_CERTIFICATES = Path("/etc/ssl/certs/ca-certificates.crt")
+RUNTIME_DIRECTORY = Path("/run/nginx")
+MAX_CERTIFICATE_BYTES = 1024 * 1024
+
+
+def prepare_trust_bundle(options: dict) -> None:
+    certificate = options.get("trusted_certificate", "")
+    if not isinstance(certificate, str) or (
+        certificate
+        and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.pem", certificate)
+    ):
+        raise ValueError(
+            "trusted_certificate must be a PEM filename in the add-on configuration folder"
+        )
+    additional = b""
+    if certificate:
+        try:
+            directory = os.open(
+                CERTIFICATE_DIRECTORY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            )
+            try:
+                descriptor = os.open(
+                    certificate,
+                    os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                    dir_fd=directory,
+                )
+            finally:
+                os.close(directory)
+            with os.fdopen(descriptor, "rb") as reader:
+                metadata = os.fstat(reader.fileno())
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or metadata.st_size > MAX_CERTIFICATE_BYTES
+                ):
+                    raise ValueError(
+                        "trusted_certificate must be a regular PEM file of at most 1 MiB"
+                    )
+                additional = reader.read(MAX_CERTIFICATE_BYTES + 1)
+            if len(additional) > MAX_CERTIFICATE_BYTES:
+                raise ValueError("trusted_certificate must be at most 1 MiB")
+            content = additional.decode("ascii")
+            certificates = re.findall(
+                r"-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----",
+                content,
+            )
+            if (
+                not certificates
+                or re.sub(
+                    r"-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----",
+                    "",
+                    content,
+                ).strip()
+            ):
+                raise ValueError(
+                    "trusted_certificate must contain only public PEM certificates, never private keys"
+                )
+            for block in certificates:
+                ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(
+                    cadata=block
+                )
+        except (OSError, UnicodeError):
+            raise ValueError(
+                "trusted_certificate is missing, unreadable, a symbolic link or invalid PEM"
+            ) from None
+    bundle = SYSTEM_CERTIFICATES.read_bytes() + b"\n" + additional
+    RUNTIME_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=RUNTIME_DIRECTORY, delete=False) as writer:
+            temporary = Path(writer.name)
+            writer.write(bundle)
+        temporary.replace(RUNTIME_DIRECTORY / "trusted-certificates.pem")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def render_config(options: dict, resolvers: list[str]) -> str:
@@ -122,8 +201,8 @@ def main() -> None:
             if len(parts) >= 2 and parts[0] == "nameserver":
                 resolvers.append(parts[1])
         config = render_config(options, resolvers)
-        runtime = Path("/run/nginx")
-        runtime.mkdir(parents=True, exist_ok=True)
+        prepare_trust_bundle(options)
+        runtime = RUNTIME_DIRECTORY
         config_path = runtime / "toposync.conf"
         descriptor = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as writer:

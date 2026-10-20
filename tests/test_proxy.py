@@ -43,6 +43,93 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
+def certificate_pair(
+    directory, name, *, authority=None, hostname="toposync.test", days=1
+):
+    certificate = directory / f"{name}.pem"
+    key = directory / f"{name}.key"
+    request = directory / f"{name}.csr"
+    extensions = directory / f"{name}.extensions"
+    extensions.write_text(
+        f"subjectAltName=DNS:{hostname}\nbasicConstraints=critical,CA:{'FALSE' if authority else 'TRUE'}\n"
+        + "keyUsage=critical,digitalSignature,keyEncipherment"
+        + ("" if authority else ",keyCertSign")
+        + "\n"
+    )
+    command = [
+        "openssl",
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        f"/CN={name}",
+        "-keyout",
+        str(key),
+        "-out",
+        str(request),
+    ]
+    subprocess.run(
+        command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    command = [
+        "openssl",
+        "x509",
+        "-req",
+        "-in",
+        str(request),
+        "-days",
+        str(days),
+        "-extfile",
+        str(extensions),
+        "-out",
+        str(certificate),
+    ]
+    if authority:
+        command += [
+            "-CA",
+            str(authority[0]),
+            "-CAkey",
+            str(authority[1]),
+            "-CAcreateserial",
+        ]
+    else:
+        command += ["-signkey", str(key)]
+    if days < 0:
+        database = directory / f"{name}.database"
+        database.touch()
+        serial = directory / f"{name}.serial"
+        serial.write_text("01\n")
+        configuration = directory / f"{name}.ca.cnf"
+        configuration.write_text(
+            f"[ca]\ndefault_ca=issuer\n[issuer]\ndatabase={database}\nserial={serial}\n"
+            f"new_certs_dir={directory}\ncertificate={authority[0]}\nprivate_key={authority[1]}\n"
+            "default_md=sha256\npolicy=subject\n[subject]\ncommonName=supplied\n"
+        )
+        command = [
+            "openssl",
+            "ca",
+            "-batch",
+            "-config",
+            str(configuration),
+            "-in",
+            str(request),
+            "-startdate",
+            "20000101000000Z",
+            "-enddate",
+            "20010101000000Z",
+            "-notext",
+            "-extfile",
+            str(extensions),
+            "-out",
+            str(certificate),
+        ]
+    subprocess.run(
+        command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    return certificate, key
+
+
 class ProxyOptionsTest(unittest.TestCase):
     def test_rejects_unsafe_options_without_echoing_credentials(self):
         invalid_urls = [
@@ -130,6 +217,113 @@ class ProxyOptionsTest(unittest.TestCase):
             ["127.0.0.11"],
         )
         self.assertIn('set $upstream_origin "http://127.0.0.1:8000";', config)
+
+
+@unittest.skipUnless(
+    shutil.which("openssl"), "OpenSSL is needed for certificate fixtures"
+)
+class ProxyTrustOptionsTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        self.cert, self.key = certificate_pair(self.directory, "local-ca")
+        self.runtime = self.directory / "runtime"
+        for name, value in [
+            ("CERTIFICATE_DIRECTORY", self.directory),
+            ("RUNTIME_DIRECTORY", self.runtime),
+            ("SYSTEM_CERTIFICATES", Path(ssl.get_default_verify_paths().cafile)),
+        ]:
+            patcher = mock.patch.object(proxy, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_adds_public_certificates_and_empty_option_restores_system_trust(self):
+        system = proxy.SYSTEM_CERTIFICATES.read_bytes()
+        proxy.prepare_trust_bundle({"trusted_certificate": self.cert.name})
+        bundle = self.runtime / "trusted-certificates.pem"
+        self.assertEqual(bundle.read_bytes(), system + b"\n" + self.cert.read_bytes())
+        self.assertEqual(bundle.stat().st_mode & 0o777, 0o600)
+        proxy.prepare_trust_bundle({})
+        self.assertEqual(bundle.read_bytes(), system + b"\n")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cafile=str(bundle))
+        self.assertGreater(context.cert_store_stats()["x509_ca"], 0)
+
+    def test_rejects_paths_private_keys_malformed_and_special_files(self):
+        (self.directory / "link.pem").symlink_to(self.cert)
+        (self.directory / "folder.pem").mkdir()
+        os.mkfifo(self.directory / "pipe.pem")
+        (self.directory / "large.pem").write_bytes(
+            b"x" * (proxy.MAX_CERTIFICATE_BYTES + 1)
+        )
+        for filename in [
+            None,
+            123,
+            "../local-ca.pem",
+            str(self.cert),
+            "local-ca.pem;",
+            "link.pem",
+            "missing.pem",
+            "folder.pem",
+            "pipe.pem",
+            "large.pem",
+        ]:
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                proxy.prepare_trust_bundle({"trusted_certificate": filename})
+        invalid = self.directory / "invalid.pem"
+        for content in [
+            b"",
+            b"not a certificate",
+            b"\xff",
+            self.key.read_bytes(),
+            self.cert.read_bytes() + self.key.read_bytes(),
+            self.cert.read_bytes()
+            + b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+        ]:
+            invalid.write_bytes(content)
+            with self.subTest(content=content[:20]), self.assertRaises(ValueError):
+                proxy.prepare_trust_bundle({"trusted_certificate": invalid.name})
+        with (
+            mock.patch.object(proxy.os, "open", side_effect=PermissionError),
+            self.assertRaisesRegex(ValueError, "unreadable"),
+        ):
+            proxy.prepare_trust_bundle({"trusted_certificate": self.cert.name})
+        symbolic_directory = self.directory / "directory-link"
+        symbolic_directory.symlink_to(self.directory, target_is_directory=True)
+        with (
+            mock.patch.object(proxy, "CERTIFICATE_DIRECTORY", symbolic_directory),
+            self.assertRaises(ValueError),
+        ):
+            proxy.prepare_trust_bundle({"trusted_certificate": self.cert.name})
+
+    def test_invalid_certificate_does_not_replace_previous_bundle_or_start_nginx(self):
+        proxy.prepare_trust_bundle({"trusted_certificate": self.cert.name})
+        bundle = self.runtime / "trusted-certificates.pem"
+        previous = bundle.read_bytes()
+        output = io.StringIO()
+        with (
+            mock.patch.object(
+                Path,
+                "read_text",
+                side_effect=[
+                    json.dumps(
+                        {**OPTIONS, "trusted_certificate": "secret-missing.pem"}
+                    ),
+                    "nameserver 127.0.0.11",
+                    (ROOT / "toposync_proxy/nginx.conf.template").read_text(),
+                ],
+            ),
+            mock.patch.object(os, "execvp") as execute,
+            redirect_stderr(output),
+            self.assertRaises(SystemExit),
+        ):
+            proxy.main()
+        self.assertIn("trusted_certificate", output.getvalue())
+        self.assertNotIn("secret-missing.pem", output.getvalue())
+        self.assertNotIn(TOKEN, output.getvalue())
+        execute.assert_not_called()
+        self.assertEqual(bundle.read_bytes(), previous)
 
 
 class Resolver:
@@ -292,12 +486,21 @@ class ProxyIntegrationTest(unittest.TestCase):
         cls.start_proxy()
 
     @classmethod
-    def start_proxy(cls, *, origin=None, allow_source=True, certificate=None):
+    def start_proxy(
+        cls,
+        *,
+        origin=None,
+        allow_source=True,
+        certificate=None,
+        trusted_certificate="",
+        token=TOKEN,
+    ):
         config = proxy.render_config(
             {
                 **OPTIONS,
                 "server_url": origin or f"http://127.0.0.1:{cls.upstream.server_port}",
                 "allow_http": True,
+                "proxy_token": token,
             },
             ["127.0.0.1"],
         )
@@ -314,10 +517,21 @@ class ProxyIntegrationTest(unittest.TestCase):
         )
         if allow_source:
             config = config.replace("allow 172.30.32.2;", "allow 127.0.0.1;")
-        config = config.replace(
-            "/etc/ssl/certs/ca-certificates.crt",
-            str(certificate or ssl.get_default_verify_paths().cafile),
-        )
+        with (
+            mock.patch.object(proxy, "CERTIFICATE_DIRECTORY", cls.runtime),
+            mock.patch.object(proxy, "RUNTIME_DIRECTORY", cls.runtime),
+            mock.patch.object(
+                proxy,
+                "SYSTEM_CERTIFICATES",
+                Path(ssl.get_default_verify_paths().cafile),
+            ),
+        ):
+            proxy.prepare_trust_bundle({"trusted_certificate": trusted_certificate})
+        if certificate:
+            # Este ensaio antigo isola o Nginx; o cenário novo usa a opção real do produto.
+            config = config.replace(
+                str(cls.runtime / "trusted-certificates.pem"), str(certificate)
+            )
         cls.config_path = cls.runtime / "nginx.conf"
         cls.config_path.write_text(config)
         cls.process = subprocess.Popen(
@@ -367,6 +581,10 @@ class ProxyIntegrationTest(unittest.TestCase):
                     "X-Remote-User-Id": user,
                     "X-Toposync-Ingress-Token": "forged",
                     "X-Forwarded-For": "172.30.32.2",
+                    "X-Real-IP": "192.0.2.10",
+                    "Forwarded": "for=192.0.2.10",
+                    "X-Forwarded-Prefix": "/forged",
+                    "X-Script-Name": "/forged",
                     "Authorization": "Bearer ha-secret",
                     "Cookie": "ingress_session=ha-secret; toposync_at=local",
                 },
@@ -384,6 +602,13 @@ class ProxyIntegrationTest(unittest.TestCase):
             self.assertEqual(forwarded["x-toposync-ingress-token"], TOKEN)
             self.assertNotIn("x-forwarded-for", forwarded)
             self.assertNotIn("authorization", forwarded)
+            for header in [
+                "x-real-ip",
+                "forwarded",
+                "x-forwarded-prefix",
+                "x-script-name",
+            ]:
+                self.assertNotIn(header, forwarded)
             self.assertNotIn("ha-secret", forwarded["cookie"])
 
     def test_virtual_host_uses_remote_address_and_preserves_public_host(self):
@@ -610,6 +835,83 @@ class ProxyIntegrationTest(unittest.TestCase):
                     self.stop_proxy()
                 finally:
                     Upstream.expected_host = None
+                    server.shutdown()
+                    server.server_close()
+        finally:
+            if self.process.poll() is None:
+                self.stop_proxy()
+            self.start_proxy()
+
+    @unittest.skipUnless(
+        shutil.which("openssl"), "OpenSSL is needed for HTTPS integration tests"
+    )
+    def test_product_trust_option_chain_name_expiry_renewal_and_authentication(self):
+        self.stop_proxy()
+        authority = certificate_pair(self.runtime, "authority")
+        wrong_authority = certificate_pair(self.runtime, "wrong-authority")
+        trusted = self.runtime / "selected.pem"
+        try:
+            cases = [
+                ("self-signed", None, "toposync.test", 1, 200),
+                ("chain", authority, "toposync.test", 1, 200),
+                ("renewed-chain", authority, "toposync.test", 2, 200),
+                ("wrong-name", authority, "different.test", 1, 502),
+                ("expired", authority, "toposync.test", -1, 502),
+            ]
+            for name, issuer, hostname, days, expected in cases:
+                certificate, key = certificate_pair(
+                    self.runtime, name, authority=issuer, hostname=hostname, days=days
+                )
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(certificate, key)
+                server = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                origin = f"https://toposync.test:{server.server_port}"
+                try:
+                    trusted.write_bytes(wrong_authority[0].read_bytes())
+                    self.start_proxy(origin=origin, trusted_certificate=trusted.name)
+                    self.assertEqual(self.request()[0], 502)
+                    self.stop_proxy()
+                    trusted.write_bytes(
+                        (issuer[0] if issuer else certificate).read_bytes()
+                    )
+                    self.start_proxy(origin=origin, trusted_certificate=trusted.name)
+                    with self.subTest(name=name):
+                        self.assertEqual(self.request()[0], expected)
+                    if expected == 200:
+                        self.test_preserves_request_identity_paths_queries_and_filters_secrets()
+                        self.test_events_are_forwarded_before_stream_finishes()
+                        self.test_websocket_upgrade_and_bidirectional_bytes()
+                        prefix = HEADERS["X-Ingress-Path"]
+                        for target in [
+                            "/settings/",
+                            prefix + "/settings/",
+                            origin + "/settings/",
+                        ]:
+                            status, headers, _ = self.request(
+                                "/redirect?target=" + target
+                            )
+                            self.assertEqual(status, 307)
+                            self.assertEqual(headers["Location"], prefix + "/settings/")
+                            self.assertIn("Path=" + prefix + "/", headers["Set-Cookie"])
+                        self.test_rejects_missing_identity_path_and_backend_contract()
+                        self.stop_proxy()
+                        self.start_proxy(
+                            origin=origin,
+                            trusted_certificate=trusted.name,
+                            token="b" * 48,
+                        )
+                        self.assertEqual(self.request()[0], 403)
+                        self.stop_proxy()
+                        self.start_proxy(
+                            origin=origin,
+                            trusted_certificate=trusted.name,
+                            allow_source=False,
+                        )
+                        self.assertEqual(self.request()[0], 403)
+                    self.stop_proxy()
+                finally:
                     server.shutdown()
                     server.server_close()
         finally:

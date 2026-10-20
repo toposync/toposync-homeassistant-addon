@@ -19,3 +19,7 @@ configuration:
       Mantenha desativado para exigir HTTPS com certificado válido. Ative somente
       se um túnel privado já existente criptografar toda a conexão.
       Uma rede local comum não criptografa a credencial de acesso.
+  trusted_certificate:
+    name: Certificado de confiança local
+    description: >-
+      Opcional. Nome do arquivo PEM público na pasta /config deste complemento, por exemplo local-ca.pem. Vazio usa somente autoridades do sistema. Nunca copie uma chave privada. Salve e reinicie após trocar o certificado.

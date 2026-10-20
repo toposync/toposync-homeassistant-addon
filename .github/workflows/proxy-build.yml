@@ -27,11 +27,11 @@ jobs:
         run: docker buildx build --platform '${{ matrix.platform }}' --load -t local/toposync-proxy ./toposync_proxy
       - name: Check authentication module
         run: docker run --rm --platform '${{ matrix.platform }}' --entrypoint nginx local/toposync-proxy -V 2>&1 | grep -- --with-http_auth_request_module
-      - name: Check generated configuration
+      - name: Check generated configuration with local trust
         run: |
           docker run --rm --platform '${{ matrix.platform }}' --entrypoint sh local/toposync-proxy -ec '
-            mkdir -p /data
-            python3 -c '\''import json; json.dump({"server_url":"https://example.test", "proxy_token":"a"*48}, open("/data/options.json", "w"))'\''
+            mkdir -p /data /config
+            python3 -c '\''import json, re; from pathlib import Path; certificate = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", Path("/etc/ssl/certs/ca-certificates.crt").read_text(), re.S)[0]; Path("/config/local-ca.pem").write_text(certificate); json.dump({"server_url":"https://example.test", "proxy_token":"a"*48, "trusted_certificate":"local-ca.pem"}, open("/data/options.json", "w"))'\''
             python3 /usr/local/bin/run_proxy.py &
             proxy_pid=$!
             trap "kill $proxy_pid 2>/dev/null || true" EXIT

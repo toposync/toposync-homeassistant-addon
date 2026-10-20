@@ -15,11 +15,16 @@ ingress_stream: true
 arch:
   - amd64
   - aarch64
+map:
+  - type: addon_config
+    read_only: true
 options:
   server_url: ""
   proxy_token: ""
   allow_http: false
+  trusted_certificate: ""
 schema:
   server_url: url
   proxy_token: password
   allow_http: bool
+  trusted_certificate: str

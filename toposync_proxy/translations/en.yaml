@@ -19,3 +19,7 @@ configuration:
       Leave disabled to require HTTPS with a valid certificate. Enable only if
       an existing encrypted private tunnel protects the entire connection.
       An ordinary local network does not encrypt the access token.
+  trusted_certificate:
+    name: Local trust certificate
+    description: >-
+      Optional. Public PEM filename in this add-on’s /config folder, for example local-ca.pem. Leave empty for system authorities only. Never copy a private key. Save and restart after changing the certificate.

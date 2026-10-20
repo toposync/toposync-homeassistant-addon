@@ -41,11 +41,29 @@ In the add-on store, install **Toposync Remote Instance** from this repository. 
 | --- | --- |
 | **Remote instance address** (`server_url`) | The server origin, for example `https://toposync.example.com:8443`. Toposync must be served at `/`. No username, password, additional path, query or fragment. |
 | **Remote instance access token** (`proxy_token`) | The same dedicated credential configured in `TOPOSYNC_AUTH_INGRESS_PROXY_TOKEN`; 32–256 letters, digits, underscores or hyphens. |
+| **Local trust certificate** (`trusted_certificate`) | Optional public PEM filename, for example `local-ca.pem`, in this add-on’s dedicated configuration folder. Empty uses only system authorities. |
 | **Allow HTTP over an encrypted private tunnel** (`allow_http`) | Default `false`. Enable only when HTTP travels through an existing encrypted private tunnel. An ordinary local network does not encrypt this credential. |
 
 Use an address reachable **from the add-on**, not just from your browser. `localhost` refers to the proxy container, not another virtual machine or the Docker host. Running both virtual machines on the same physical server does not change this rule.
 
-HTTPS uses the container's system certificate authorities and verifies the server name. Prefer a hostname with a trusted certificate. There is no option to disable verification or upload a custom certificate authority in this initial release. For an existing private encrypted tunnel, HTTP is available through the explicit `allow_http` option.
+HTTPS verifies the chain, expiration and server name. System certificate authorities remain trusted when a local certificate is configured. There is no option to disable verification. For an existing private encrypted tunnel, HTTP is available through the explicit `allow_http` option.
+
+### Local certificates without a custom image
+
+The browser-to-Home-Assistant connection and the add-on-to-Toposync connection are separate TLS connections. A certificate trusted by your browser is not automatically trusted inside the add-on. Configure the remote HTTPS hostname so it resolves **inside the add-on container** and matches the certificate’s subject alternative name; a public domain is not required.
+
+1. Obtain the public certificate of your local certificate authority, or the public self-signed server certificate, through a trusted channel. Verify its fingerprint independently. Never copy a private key or automatically trust a certificate retrieved from an unverified connection.
+2. Using an existing file-management tool that exposes application configuration folders, put `local-ca.pem` in this add-on’s own folder under `/app_configs/<installed-addon-slug>/` (older installations expose `/addon_configs/<installed-addon-slug>/`). Use the installed slug shown by Home Assistant, including its repository prefix. This folder is mounted read-only as `/config` inside the proxy. It is not Home Assistant’s main configuration folder.
+3. Set **Local trust certificate** to `local-ca.pem`, save and restart the add-on. Only a filename is accepted: no absolute paths, subdirectories or symbolic links. The file must contain only public PEM certificate blocks, at most 1 MiB. Multiple certificate blocks are allowed for an intentional trust transition.
+4. Open the panel. Keep the dedicated proxy token, trusted peer address and Home Assistant identity configuration unchanged; trusting a certificate does not grant application access.
+
+The dedicated configuration mount requires a Supervisor with public add-on configuration support, introduced in November 2023. The manifest uses `addon_config`, also accepted as the older alias of `app_config` by current Supervisor. It never mounts all application folders or Home Assistant’s configuration. See [Home Assistant configuration](https://contributors.home-assistant.io/apps/reference/configuration/#folders) and [the dedicated-folder introduction](https://developers.home-assistant.io/blog/2023/11/06/public-addon-config/).
+
+At each start, the proxy validates the chosen file and builds `/run/nginx/trusted-certificates.pem` from system authorities plus the configured public certificates. The file stays outside the image, so image updates retain your configuration without a custom build. Nginx still verifies [upstream TLS](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_ssl_trusted_certificate).
+
+For renewal under the same authority, update the server’s certificate and complete chain normally. For a new authority or a renewed self-signed certificate, update the PEM file through the trusted channel and restart the add-on. During a planned authority transition, the PEM may temporarily contain both public authorities; remove the retired authority after the server switches and restart again. Expired server certificates and wrong hostnames remain rejected.
+
+An invalid file stops startup with a `trusted_certificate` error. Correct or restore that file and restart. Clearing the option restores system-only trust and works only if the server is trusted by that store. Keep direct local Toposync access for recovery; never bypass TLS to recover panel access. Include the dedicated configuration folder in the add-on backup and verify the file after restoration.
 
 Start the add-on, select **Open Web UI**, and optionally enable **Show in sidebar**. Its sidebar entry is **Toposync Remote**, distinct from **Toposync Full Application**. Configuration labels follow the Home Assistant language (English or Brazilian Portuguese); connection errors follow the browser’s primary language (Portuguese or English fallback). Home Assistant does not support translating the add-on name or sidebar title through these translation files, so both names remain in English. No host ports need to be published. The proxy accepts interface requests only from the Supervisor at `172.30.32.2`, with a valid Ingress path and user identity. It does not need Supervisor or Home Assistant API access. Home Assistant authorization headers and cookies are not forwarded; only Toposync session cookies are retained, with cookie paths restricted to the Ingress prefix.
 
