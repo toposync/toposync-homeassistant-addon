@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-06
+
+- Align the Remote Instance add-on with Toposync 0.12.0. The add-on does not update the external Toposync instance.
+
 ## 0.11.0 - 2026-10-24
 
 - Align the Remote Instance add-on version with Toposync and the Full Application add-on.

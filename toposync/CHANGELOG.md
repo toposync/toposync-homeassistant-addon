@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0 - 2026-12-06
+
+- Install toposync-streaming 0.12.0, with installation recovery, authenticated playback, camera navigation and identity curation improvements.
+- Back up application data before updating. Upgrade separately installed processing servers separately.
+
 ## 0.11.0 - 2026-10-24
 
 - Install toposync-streaming 0.11.0 with passive pipeline inspection, visual sensors, automatic activity history and image sequence playback.

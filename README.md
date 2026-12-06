@@ -87,7 +87,7 @@ Leave the corresponding host ports empty in the add-on `Network` settings when y
 
 ## Extension-Ready Builds
 
-The image installs `toposync-streaming==0.11.0` by default. The application and both add-ons share release version 0.11.0.
+The image installs `toposync-streaming==0.12.0` by default. The application and both add-ons share release version 0.12.0.
 
 Future extension packages can be preinstalled at build time with the `TOPOSYNC_EXTENSION_PIP_SPECS` build argument, while runtime extension auto-install remains enabled so managed extensions can be restored after add-on updates.
 
