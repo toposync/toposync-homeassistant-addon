@@ -1,6 +1,10 @@
 name: Full Application build
 
 on:
+  pull_request:
+    paths:
+      - toposync/Dockerfile
+      - .github/workflows/arm64-addon-build.yml
   workflow_dispatch:
     inputs:
       package_index:
@@ -77,6 +81,18 @@ jobs:
             --build-arg "TOPOSYNC_PIP_SPEC=$root_spec" \
             --build-arg "TOPOSYNC_ADDON_PIP_SPECS=$ADDON_PIP_SPECS" \
             -t local/toposync-addon --load ./toposync
+      - name: Verify recommended camera model preparation
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run --rm -i --platform "$PLATFORM" --entrypoint /opt/toposync/.venv/bin/python local/toposync-addon - <<'PYTHON'
+          from toposync_ext_vision.registry import build_default_model_registry
+          from toposync_ext_vision.registry.local_build import probe_local_builder
+
+          manifest = build_default_model_registry().resolve_detector_manifest("rfdetr_det_medium")
+          probe = probe_local_builder(manifest, data_dir="/data")
+          assert probe["supported"], (probe["reason"], probe["missing_tools"], probe["python_version"])
+          PYTHON
       - name: Check installed application version
         env:
           PLATFORM: ${{ matrix.platform }}

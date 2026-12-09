@@ -20,7 +20,7 @@ ENV TOPOSYNC_STREAMING_GO2RTC_PATH=/usr/local/bin/go2rtc
 ENV TOPOSYNC_EXTENSION_AUTO_INSTALL_ON_STARTUP=1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tini ${TOPOSYNC_APT_PACKAGES} \
+ && apt-get install -y --no-install-recommends ca-certificates tini build-essential cmake ${TOPOSYNC_APT_PACKAGES} \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv "${VIRTUAL_ENV}" \
@@ -32,15 +32,20 @@ RUN set -e; \
     pip_index_args="${pip_index_args} --extra-index-url ${TOPOSYNC_EXTRA_INDEX_URL}"; \
   fi; \
   "${VIRTUAL_ENV}/bin/python" -m pip install ${pip_index_args} "${TOPOSYNC_PIP_SPEC}" ${TOPOSYNC_ADDON_PIP_SPECS}; \
+  bundle_version=$("${VIRTUAL_ENV}/bin/python" -c 'from importlib.metadata import version; print(version("toposync-streaming"))'); \
+  "${VIRTUAL_ENV}/bin/python" -m pip install ${pip_index_args} "toposync==${bundle_version}"; \
   if [ -n "${TOPOSYNC_EXTENSION_PIP_SPECS}" ]; then \
     "${VIRTUAL_ENV}/bin/python" -m pip install ${pip_index_args} ${TOPOSYNC_EXTENSION_PIP_SPECS}; \
   fi; \
   "${VIRTUAL_ENV}/bin/python" - <<'PY'
 import fastapi
 import httpx
+import onnxruntime
 import starlette.responses
 import toposync
 import uvicorn
+
+assert "CPUExecutionProvider" in onnxruntime.get_available_providers()
 PY
 
 RUN set -e; \
