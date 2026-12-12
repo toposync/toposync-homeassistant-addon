@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 - 2026-12-12
+
+- Install toposync-streaming 0.13.0, with guided camera setup, mapped line-crossing alerts, and improved gesture and panorama handling.
+- Update the Toposync icon and include the CPU detection runtime and build tools.
+
 ## 0.12.0 - 2026-12-06
 
 - Install toposync-streaming 0.12.0, with installation recovery, authenticated playback, camera navigation and identity curation improvements.
