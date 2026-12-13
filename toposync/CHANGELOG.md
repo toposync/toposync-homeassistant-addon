@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 - 2026-12-12
+
+- Install toposync-streaming 0.14.0, including improved guided camera setup and notification photos that survive a restart.
+
 ## 0.13.0 - 2026-12-12
 
 - Install toposync-streaming 0.13.0, with guided camera setup, mapped line-crossing alerts, and improved gesture and panorama handling.

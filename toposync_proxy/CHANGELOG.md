@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 - 2026-12-12
+
+- Align the Remote Instance add-on with Toposync 0.14.0.
+
 ## 0.13.0 - 2026-12-12
 
 - Update the Toposync icon and align the Remote Instance add-on with Toposync 0.13.0.
