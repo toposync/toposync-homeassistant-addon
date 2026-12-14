@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-14
+
+- Install Toposync Streaming 0.15.0 with Automatic person detection for newly added cameras and improved notification photo framing.
+
 ## 0.14.0 - 2026-12-12
 
 - Install toposync-streaming 0.14.0, including improved guided camera setup and notification photos that survive a restart.
