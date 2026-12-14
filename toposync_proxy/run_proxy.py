@@ -141,6 +141,8 @@ def render_config(options: dict, resolvers: list[str]) -> str:
         host = hostname
     if type(allow_http) is not bool:
         raise ValueError("allow_http must be a boolean")
+    if server.scheme == "http" and options.get("trusted_certificate"):
+        raise ValueError("trusted_certificate requires an HTTPS server_url")
     if server.scheme == "http" and not allow_http:
         raise ValueError(
             "Use HTTPS, or enable allow_http only over an encrypted private tunnel"

@@ -69,6 +69,12 @@ Na renovação pela mesma autoridade, atualize normalmente o certificado e a cad
 
 Um arquivo inválido impede a inicialização e produz erro `trusted_certificate`. Corrija ou restaure o arquivo e reinicie. Esvaziar a opção restaura somente as autoridades do sistema; isso funciona apenas se elas já confiarem no servidor. Preserve o acesso local direto ao Toposync para recuperação, sem desativar TLS. Inclua a pasta dedicada no backup do complemento e confira o arquivo após restaurar.
 
+### Migração da cópia local para a loja
+
+Confira primeiro se a versão da loja oferece `trusted_certificate`. A versão oficial 0.15.0 ainda não oferece esse campo. Preserve o acesso direto do proprietário e faça cópias do aplicativo local, das opções e do servidor remoto separadamente. Instale o item do repositório como outro aplicativo e use a pasta de configuração **dele**. Copie somente o certificado público em formato PEM com nome terminado em `.pem`. Verifique a impressão SHA-256 por canal independente. Informe a credencial dedicada em ambiente privado. Para um endereço IP, o certificado testado inclui entradas IP e DNS para o mesmo endereço. Prefira um nome DNS resolvível que conste no certificado. Uma origem HTTP não aceita esse campo.
+
+Pare o proxy local antes de iniciar o da loja. Teste o painel após reiniciar, atualize os favoritos e confira a origem do aplicativo na loja. Se o acesso falhar, pare o novo proxy e reinicie o anterior com suas configurações originais. Preserve a cópia local até validar o acesso e a recuperação.
+
 ## 3. Arquivos, vídeo e operação
 
 Interface, arquivos, consultas, transmissões HLS, eventos contínuos e WebSockets passam pelo complemento. Uploads têm limite de 1 GiB; conexões de transmissão têm limite de uma hora sem atividade. Use HLS dentro do Home Assistant. RTSP e o transporte de mídia WebRTC exigem configuração de rede própria.

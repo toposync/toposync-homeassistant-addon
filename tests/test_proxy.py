@@ -50,8 +50,11 @@ def certificate_pair(
     key = directory / f"{name}.key"
     request = directory / f"{name}.csr"
     extensions = directory / f"{name}.extensions"
+    alternative_names = f"DNS:{hostname}"
+    if hostname.startswith("127."):
+        alternative_names += f",IP:{hostname}"
     extensions.write_text(
-        f"subjectAltName=DNS:{hostname}\nbasicConstraints=critical,CA:{'FALSE' if authority else 'TRUE'}\n"
+        f"subjectAltName={alternative_names}\nbasicConstraints=critical,CA:{'FALSE' if authority else 'TRUE'}\n"
         + "keyUsage=critical,digitalSignature,keyEncipherment"
         + ("" if authority else ",keyCertSign")
         + "\n"
@@ -200,6 +203,38 @@ class ProxyOptionsTest(unittest.TestCase):
                 proxy.main()
             self.assertIn("cannot read options", output.getvalue())
             self.assertNotIn(str(value), output.getvalue())
+
+    def test_manifest_and_trust_template_use_only_the_dedicated_folder(self):
+        directory = ROOT / "toposync_proxy"
+        manifest = (directory / "config.yaml").read_text()
+        self.assertIn('  trusted_certificate: ""', manifest)
+        self.assertIn("  trusted_certificate: str", manifest)
+        self.assertEqual(
+            manifest.split("map:\n")[1].split("options:")[0],
+            "  - type: addon_config\n    read_only: true\n",
+        )
+        self.assertIn("panel_admin: true", manifest)
+        self.assertIn(
+            "proxy_ssl_trusted_certificate /run/nginx/trusted-certificates.pem;",
+            proxy.render_config(OPTIONS, ["127.0.0.1"]),
+        )
+        for locale in ("en", "pt-BR"):
+            self.assertIn(
+                "trusted_certificate:",
+                (directory / "translations" / f"{locale}.yaml").read_text(),
+            )
+
+    def test_local_certificate_requires_https_even_in_tunnel_mode(self):
+        with self.assertRaisesRegex(ValueError, "trusted_certificate requires"):
+            proxy.render_config(
+                {
+                    **OPTIONS,
+                    "server_url": "http://host",
+                    "allow_http": True,
+                    "trusted_certificate": "local.pem",
+                },
+                ["127.0.0.11"],
+            )
 
     def test_https_ipv6_and_explicit_tunnel_options(self):
         for url in [
@@ -501,6 +536,7 @@ class ProxyIntegrationTest(unittest.TestCase):
                 "server_url": origin or f"http://127.0.0.1:{cls.upstream.server_port}",
                 "allow_http": True,
                 "proxy_token": token,
+                "trusted_certificate": trusted_certificate,
             },
             ["127.0.0.1"],
         )
@@ -852,6 +888,8 @@ class ProxyIntegrationTest(unittest.TestCase):
         trusted = self.runtime / "selected.pem"
         try:
             cases = [
+                ("ip-match", None, "127.0.0.1", 1, 200),
+                ("ip-mismatch", None, "127.0.0.2", 1, 502),
                 ("self-signed", None, "toposync.test", 1, 200),
                 ("chain", authority, "toposync.test", 1, 200),
                 ("renewed-chain", authority, "toposync.test", 2, 200),
@@ -867,7 +905,8 @@ class ProxyIntegrationTest(unittest.TestCase):
                 server = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
                 server.socket = context.wrap_socket(server.socket, server_side=True)
                 threading.Thread(target=server.serve_forever, daemon=True).start()
-                origin = f"https://toposync.test:{server.server_port}"
+                host = "127.0.0.1" if name.startswith("ip-") else "toposync.test"
+                origin = f"https://{host}:{server.server_port}"
                 try:
                     trusted.write_bytes(wrong_authority[0].read_bytes())
                     self.start_proxy(origin=origin, trusted_certificate=trusted.name)

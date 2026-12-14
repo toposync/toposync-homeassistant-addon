@@ -67,6 +67,12 @@ An invalid file stops startup with a `trusted_certificate` error. Correct or res
 
 Start the add-on, select **Open Web UI**, and optionally enable **Show in sidebar**. Its sidebar entry is **Toposync Remote**, distinct from **Toposync Full Application**. Configuration labels follow the Home Assistant language (English or Brazilian Portuguese); connection errors follow the browser’s primary language (Portuguese or English fallback). Home Assistant does not support translating the add-on name or sidebar title through these translation files, so both names remain in English. No host ports need to be published. The proxy accepts interface requests only from the Supervisor at `172.30.32.2`, with a valid Ingress path and user identity. It does not need Supervisor or Home Assistant API access. Home Assistant authorization headers and cookies are not forwarded; only Toposync session cookies are retained, with cookie paths restricted to the Ingress prefix.
 
+### Moving from a local build to the store
+
+Check that the store version exposes `trusted_certificate`. The official 0.15.0 release lacks this option. Keep direct owner access and back up the old app, its options and the remote server separately. Install the repository version as a separate app and use **its** configuration folder. Copy only the public certificate in PEM format with a `.pem` name. Verify its SHA-256 fingerprint independently. Enter the dedicated credential privately. For an IP address, the tested certificate has both IP and DNS entries for that address. Prefer a resolvable DNS name covered by the certificate. An HTTP origin cannot use this field.
+
+Stop the local proxy before starting the store app. Check the panel after a restart, replace old bookmarks and verify the repository in the store. If the panel fails, stop the new proxy and restart the old one with its original settings. Keep the local copy until access and recovery have been verified.
+
 ## Files and live video
 
 HTTP requests, query strings, signed HLS URLs, uploads, downloads, byte ranges and WebSockets are forwarded. Uploads are limited to 1 GiB; active streams have a one-hour inactivity timeout. No application response cache is enabled. Absolute and relative redirects retain the Ingress prefix.

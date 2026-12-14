@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Trust a verified public PEM file from the app's own configuration folder with `trusted_certificate`. HTTPS verification stays enabled. Existing installations keep system trust by default.
+- When moving from a locally built proxy, follow the migration steps in Documentation before retiring the old panel.
+
 ## 0.15.0 - 2026-12-14
 
 - Align the Remote Instance add-on with Toposync 0.15.0.
