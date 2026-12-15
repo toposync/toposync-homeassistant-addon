@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 - 2026-12-15
+
+- Install Toposync Streaming 0.16.0.
+
 ## 0.15.1 - 2026-12-14
 
 - Install Toposync Streaming 0.15.1.

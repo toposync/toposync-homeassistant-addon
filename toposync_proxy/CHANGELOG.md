@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 - 2026-12-15
+
+- Align the Remote add-on with Toposync 0.16.0.
+
 ## 0.15.1 - 2026-12-14
 
 - Trust a verified public PEM file from the app's own configuration folder with `trusted_certificate`. HTTPS verification stays enabled. Existing installations keep system trust by default.

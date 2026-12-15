@@ -16,7 +16,7 @@ Toposync runs inside Home Assistant as a supervised add-on.
 
 Start the add-on, then open **Toposync Full Application** from the sidebar. The Home Assistant extension is configured automatically by the add-on runtime.
 
-The add-on installs `toposync-streaming==0.15.1`. The application and both add-ons share release version 0.15.1.
+The add-on installs `toposync-streaming==0.16.0`. The application and both add-ons share release version 0.16.0.
 
 ## Access
 
