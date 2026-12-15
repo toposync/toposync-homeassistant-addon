@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.1 - 2026-12-14
 
 - Trust a verified public PEM file from the app's own configuration folder with `trusted_certificate`. HTTPS verification stays enabled. Existing installations keep system trust by default.
 - When moving from a locally built proxy, follow the migration steps in Documentation before retiring the old panel.
