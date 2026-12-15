@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 - 2026-12-15
+
+- Align the Remote add-on with Toposync 0.16.1.
+
 ## 0.16.0 - 2026-12-15
 
 - Align the Remote add-on with Toposync 0.16.0.
