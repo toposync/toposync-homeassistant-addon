@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 - 2026-12-27
+
+- Install Toposync Streaming 0.17.0, with mapped PTZ targeting and continuity across cameras.
+- Back up the add-on data before upgrading. Update dedicated processing servers separately.
+
 ## 0.16.1 - 2026-12-15
 
 - Install Toposync Streaming 0.16.1.
