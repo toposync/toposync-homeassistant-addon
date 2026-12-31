@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0 - 2026-12-31
+
+- Install Toposync Streaming 0.18.0 with camera event operators, representative frames and faster home views.
+- Back up the add-on data before upgrading. Update dedicated processing servers separately.
+
 ## 0.17.0 - 2026-12-27
 
 - Install Toposync Streaming 0.17.0, with mapped PTZ targeting and continuity across cameras.
