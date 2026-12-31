@@ -4,6 +4,7 @@
 
 - Install Toposync Streaming 0.18.0 with camera event operators, representative frames and faster home views.
 - Back up the add-on data before upgrading. Update dedicated processing servers separately.
+- If your flows use legacy `frigate.*` camera operators, [migrate a copy of the configuration](https://github.com/toposync/toposync/blob/toposync-v0.18.0/docs/migracao-operadores-camera.md) before updating. The store does not migrate those flows.
 
 ## 0.17.0 - 2026-12-27
 
