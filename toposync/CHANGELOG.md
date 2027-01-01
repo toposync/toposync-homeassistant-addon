@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 - 2027-01-01
+
+- Install Toposync Streaming 0.19.0 with shared flow filters, detector timing and reduced camera processing overhead.
+- Back up add-on data before updating. The manual migration for legacy `frigate.*` camera operators still applies.
+
 ## 0.18.0 - 2026-12-31
 
 - Install Toposync Streaming 0.18.0 with camera event operators, representative frames and faster home views.

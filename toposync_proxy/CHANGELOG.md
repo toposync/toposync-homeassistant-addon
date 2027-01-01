@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2027-01-01
+
+- Align Remote Instance with Toposync 0.19.0. Update the external server separately.
+
 ## 0.18.0 - 2026-12-31
 
 - Align Remote Instance with Toposync 0.18.0. Update the external server separately.
